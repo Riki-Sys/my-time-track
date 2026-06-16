@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>时间追踪系统</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: "微软雅黑"; }
+        body { background: #f5f7fa; padding: 20px; max-width: 1200px; margin: 0 auto; }
+        .container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .card h3 { margin-bottom: 15px; color: #333; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        .form-item { margin-bottom: 15px; }
+        .form-item label { display: block; margin-bottom: 5px; color: #666; font-size: 14px; }
+        .form-item input, .form-item textarea, .form-item select {
+            width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px;
+        }
+        .form-item textarea { resize: vertical; }
+        .btn { padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; margin-right: 10px; }
+        .btn-blue { background: #409eff; color: white; }
+        .btn-success { background: #67c23a; color: white; }
+        .btn-warning { background: #e6a23c; color: white; }
+        .tag-list { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
+        .tag-item { background: #f0f9ff; color: #409eff; padding: 4px 10px; border-radius: 12px; font-size: 12px; }
+        .record-item { padding: 10px; border-bottom: 1px solid #eee; font-size: 14px; }
+        .record-item:last-child { border-bottom: none; }
+        .record-info { color: #666; margin-top: 5px; font-size: 12px; }
+    </style>
+</head>
+<body>
+    <h2 style="text-align: center; margin-bottom: 20px; color: #333;">个人时间追踪管理系统</h2>
+    <div class="container">
+        <!-- 左侧：标签管理 -->
+        <div class="card">
+            <h3>标签分类管理</h3>
+            <div class="form-item">
+                <label>新增标签名称</label>
+                <input type="text" id="tagName" placeholder="例如：学习、工作、运动">
+                <button class="btn btn-blue" onclick="addTag()" style="margin-top: 10px;">添加标签</button>
+            </div>
+            <div class="tag-list" id="tagList"></div>
+        </div>
+
+        <!-- 右侧：新增记录 -->
+        <div class="card">
+            <h3>新建时间记录</h3>
+            <div class="form-item">
+                <label>内容描述</label>
+                <textarea id="recordContent" rows="3" placeholder="描述你做了什么事"></textarea>
+            </div>
+            <div class="form-item">
+                <label>耗时（分钟）</label>
+                <input type="number" id="recordTime" min="1" placeholder="例如：60">
+            </div>
+            <div class="form-item">
+                <label>所属分类</label>
+                <select id="tagSelect">
+                    <option value="">请先添加标签</option>
+                </select>
+            </div>
+            <button class="btn btn-success" onclick="addRecord()">保存记录</button>
+            <button class="btn btn-warning" onclick="exportCsv()">导出CSV</button>
+        </div>
+    </div>
+
+    <!-- 下方：记录列表 -->
+    <div class="card" style="margin-top: 20px;">
+        <h3>时间记录列表</h3>
+        <div id="recordList"></div>
+    </div>
+
+    <script>
+        // 核心：同端口相对路径，无跨域，不需要写IP端口
+        const apiUrl = "/api";
+
+        // 页面加载初始化
+        window.onload = function() {
+            getTagList();
+            getRecordList();
+        }
+
+        // 获取标签列表
+        async function getTagList() {
+            try {
+                const res = await fetch(`${apiUrl}/tag/list`);
+                const ret = await res.json();
+                if (ret.code === 200) {
+                    // 渲染标签列表
+                    document.getElementById("tagList").innerHTML = ret.data.map(t => 
+                        `<span class="tag-item">${t.name}</span>`
+                    ).join("");
+                    // 渲染下拉框
+                    document.getElementById("tagSelect").innerHTML = ret.data.map(t => 
+                        `<option value="${t.id}">${t.name}</option>`
+                    ).join("");
+                }
+            } catch (err) {
+                console.error("获取标签失败", err);
+            }
+        }
+
+        // 新增标签
+        async function addTag() {
+            const name = document.getElementById("tagName").value.trim();
+            if (!name) return alert("请输入标签名称！");
+            try {
+                const res = await fetch(`${apiUrl}/tag/add`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name: name })
+                });
+                const ret = await res.json();
+                if (ret.code === 200) {
+                    document.getElementById("tagName").value = "";
+                    getTagList();
+                    alert("添加标签成功！");
+                } else {
+                    alert("添加失败：" + ret.msg);
+                }
+            } catch (err) {
+                alert("添加标签失败：" + err.message);
+                console.error(err);
+            }
+        }
+
+        // 获取记录列表
+        async function getRecordList() {
+            try {
+                const res = await fetch(`${apiUrl}/record/list`);
+                const ret = await res.json();
+                if (ret.code === 200) {
+                    document.getElementById("recordList").innerHTML = ret.data.map(r => `
+                        <div class="record-item">
+                            <div>${r.content}</div>
+                            <div class="record-info">
+                                时长：${r.duration}分钟 | 分类：${r.tag ? r.tag.name : '无'} | 日期：${r.date}
+                            </div>
+                        </div>
+                    `).join("");
+                }
+            } catch (err) {
+                console.error("获取记录失败", err);
+            }
+        }
+
+        // 新增记录
+        async function addRecord() {
+            const content = document.getElementById("recordContent").value.trim();
+            const duration = Number(document.getElementById("recordTime").value);
+            const tagId = document.getElementById("tagSelect").value;
+            if (!content || !duration || !tagId) return alert("请完整填写所有内容！");
+            try {
+                const res = await fetch(`${apiUrl}/record/add`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ content, duration, tag_id: tagId })
+                });
+                const ret = await res.json();
+                if (ret.code === 200) {
+                    document.getElementById("recordContent").value = "";
+                    document.getElementById("recordTime").value = "";
+                    getRecordList();
+                    alert("记录保存成功！");
+                } else {
+                    alert("保存失败：" + ret.msg);
+                }
+            } catch (err) {
+                alert("保存记录失败：" + err.message);
+                console.error(err);
+            }
+        }
+
+        // 导出CSV
+        function exportCsv() {
+            window.open(`${apiUrl}/record/export`);
+        }
+    </script>
+</body>
+</html>
